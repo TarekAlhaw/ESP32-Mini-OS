@@ -22,7 +22,7 @@
 #define OS_MAX_TASKS 12
 #endif
 
-#define CLI_PRIO_MIN 1U
+#dene CLI_PRIO_MIN 1U
 #define CLI_PRIO_MAX 10U
 
 typedef struct {
@@ -59,7 +59,10 @@ static int is_valid_task_name(const char *name) {
     if (!name || name[0] == '\0' || strlen(name) >= sizeof(s_tasks[0].name)) {
         return 0;
     }
-    for (const char *p = name; *p != '\0'; ++p) {
+    if (!(isalpha((unsigned char)name[0]) || name[0] == '_')) {
+        return 0;
+    }
+    for (const char *p = name + 1; *p != '\0'; ++p) {
         if (!(isalnum((unsigned char)*p) || *p == '_')) {
             return 0;
         }
@@ -68,7 +71,7 @@ static int is_valid_task_name(const char *name) {
 }
 
 /* ============================================================================
- * طبقة ربط الـ Core (Core Bridge - جاهزة لاستقبال الدوال الفعلية من os_core.h)
+ * طبقة ربط الـ Core (Core Bridge - معزولة بالكامل لمنع تضارب الرموز عند الدمج)
  * ============================================================================ */
 
 static int core_bridge_task_create(const char *name, uint8_t priority, uint32_t *out_id) {
@@ -202,7 +205,7 @@ static void cmd_create(const char *name, uint32_t priority) {
     } else if (status == 409) {
         printf("Error [409]: Maximum task limit (%d) reached.\n", OS_MAX_TASKS);
     } else {
-        printf("Error [400]: Invalid task name or length (max 15 chars).\n");
+        printf("Error [400]: Invalid task name (must start with letter/_ and max 15 chars).\n");
     }
 }
 
@@ -283,7 +286,7 @@ static void cmd_info(void) {
 }
 
 /* ============================================================================
- * التهيئة ومحلل الأوامر (Initialization & Parser)
+ * التهيئة ومحلل الأوامر (Initialization & Hardened Parser)
  * ============================================================================ */
 
 void cli_init(void) {
@@ -296,9 +299,13 @@ void cli_process_line(const char *line) {
         return;
     }
 
+    if (strlen(line) >= CLI_MAX_LINE_LEN) {
+        printf("Error [400]: Command line too long (max %d chars).\n", CLI_MAX_LINE_LEN - 1);
+        return;
+    }
+
     char buffer[CLI_MAX_LINE_LEN];
-    strncpy(buffer, line, sizeof(buffer) - 1);
-    buffer[sizeof(buffer) - 1] = '\0';
+    strcpy(buffer, line);
 
     size_t len = strlen(buffer);
     while (len > 0 && (buffer[len - 1] == '\r' || buffer[len - 1] == '\n' ||
@@ -319,18 +326,22 @@ void cli_process_line(const char *line) {
     int argc = 0;
 
     char *token = strtok(start, " \t");
-    while (token != NULL && argc < CLI_MAX_ARGS) {
+    while (token != NULL) {
+        if (argc >= CLI_MAX_ARGS) {
+            printf("Error [400]: Too many arguments (max %d).\n", CLI_MAX_ARGS - 1);
+            return;
+        }
         argv[argc++] = token;
         token = strtok(NULL, " \t");
-    }
-
-    if (argc == 0) {
-        return;
     }
 
     const char *cmd = argv[0];
 
     if (strcmp(cmd, "help") == 0) {
+        if (argc != 1) {
+            printf("Usage: help\n");
+            return;
+        }
         print_help();
     } else if (strcmp(cmd, "create") == 0) {
         uint32_t prio = 0;
@@ -347,6 +358,10 @@ void cli_process_line(const char *line) {
         }
         cmd_delete(id);
     } else if (strcmp(cmd, "ps") == 0) {
+        if (argc != 1) {
+            printf("Usage: ps\n");
+            return;
+        }
         cmd_ps();
     } else if (strcmp(cmd, "suspend") == 0) {
         uint32_t id = 0;
@@ -370,8 +385,16 @@ void cli_process_line(const char *line) {
         }
         cmd_priority(id, prio);
     } else if (strcmp(cmd, "mem") == 0) {
+        if (argc != 1) {
+            printf("Usage: mem\n");
+            return;
+        }
         cmd_mem();
     } else if (strcmp(cmd, "info") == 0) {
+        if (argc != 1) {
+            printf("Usage: info\n");
+            return;
+        }
         cmd_info();
     } else {
         printf("Unknown command: '%s'. Type 'help' for available commands.\n", cmd);
