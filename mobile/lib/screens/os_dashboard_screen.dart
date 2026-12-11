@@ -49,6 +49,21 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
   }
 
   @override
+  void didUpdateWidget(covariant OsDashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.apiService != widget.apiService ||
+        oldWidget.baseUrl != widget.baseUrl ||
+        oldWidget.useMockByDefault != widget.useMockByDefault) {
+      setState(() {
+        _errorBanner = null;
+        _tasks = [];
+        _systemInfo = null;
+      });
+      _fetchData(initial: true);
+    }
+  }
+
+  @override
   void dispose() {
     _pollTimer?.cancel();
     _appIntroController.dispose();

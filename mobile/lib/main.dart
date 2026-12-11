@@ -15,7 +15,7 @@ class Esp32MiniOsApp extends StatefulWidget {
 }
 
 class _Esp32MiniOsAppState extends State<Esp32MiniOsApp> {
-  bool _useMock = true;
+  bool _useMock = false;
   String _baseUrl = 'http://192.168.4.1';
   late OsApiService _apiService;
 
