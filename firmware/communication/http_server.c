@@ -28,7 +28,7 @@ static esp_err_t send_error_json(httpd_req_t *req, const char *status_str, const
     char *json_str = cJSON_PrintUnformatted(root);
 
     httpd_resp_set_status(req, status_str);
-    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_type(req, "application/json"); httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*"); httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"); httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
     httpd_resp_sendstr(req, json_str);
 
     free(json_str);
@@ -42,7 +42,7 @@ static esp_err_t send_status_mapped(httpd_req_t *req, os_status_t st, const char
         cJSON_AddBoolToObject(root, "ok", true);
         cJSON_AddStringToObject(root, "message", ok_msg);
         char *json_str = cJSON_PrintUnformatted(root);
-        httpd_resp_set_type(req, "application/json");
+        httpd_resp_set_type(req, "application/json"); httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*"); httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"); httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
         httpd_resp_sendstr(req, json_str);
         free(json_str);
         cJSON_Delete(root);
@@ -68,7 +68,7 @@ static esp_err_t handle_get_system(httpd_req_t *req) {
     cJSON_AddNumberToObject(root, "task_count", info.task_count);
 
     char *json_str = cJSON_PrintUnformatted(root);
-    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_type(req, "application/json"); httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*"); httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"); httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
     httpd_resp_sendstr(req, json_str);
     free(json_str);
     cJSON_Delete(root);
@@ -94,7 +94,7 @@ static esp_err_t handle_get_tasks(httpd_req_t *req) {
         cJSON_AddItemToArray(arr, t);
     }
     char *json_str = cJSON_PrintUnformatted(root);
-    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_type(req, "application/json"); httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*"); httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"); httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
     httpd_resp_sendstr(req, json_str);
     free(json_str);
     cJSON_Delete(root);
@@ -129,7 +129,7 @@ static esp_err_t handle_post_task(httpd_req_t *req) {
         cJSON_AddStringToObject(root, "message", "Task created");
         char *json_str = cJSON_PrintUnformatted(root);
         httpd_resp_set_status(req, "201 Created");
-        httpd_resp_set_type(req, "application/json");
+        httpd_resp_set_type(req, "application/json"); httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*"); httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"); httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
         httpd_resp_sendstr(req, json_str);
         free(json_str);
         cJSON_Delete(root);
@@ -185,14 +185,14 @@ esp_err_t os_http_server_start(void) {
         return ESP_FAIL;
     }
 
-    httpd_uri_t u_sys   = { .uri = "/api/system",  .method = HTTP_GET,    .handler = handle_get_system };
+    httpd_uri_t u_sys   = { .uri = "/api/system",  .method = HTTP_GET,    .handler = handle_get_system }; httpd_uri_t u_root = { .uri = "/", .method = HTTP_GET, .handler = handle_get_tasks };
     httpd_uri_t u_list  = { .uri = "/api/tasks",   .method = HTTP_GET,    .handler = handle_get_tasks };
     httpd_uri_t u_add   = { .uri = "/api/tasks",   .method = HTTP_POST,   .handler = handle_post_task };
     httpd_uri_t u_del   = { .uri = "/api/tasks/*", .method = HTTP_DELETE, .handler = handle_task_dynamic };
     httpd_uri_t u_post  = { .uri = "/api/tasks/*", .method = HTTP_POST,   .handler = handle_task_dynamic };
     httpd_uri_t u_put   = { .uri = "/api/tasks/*", .method = HTTP_PUT,    .handler = handle_task_dynamic };
 
-    httpd_register_uri_handler(s_server, &u_sys);
+    httpd_register_uri_handler(s_server, &u_sys); httpd_register_uri_handler(s_server, &u_root);
     httpd_register_uri_handler(s_server, &u_list);
     httpd_register_uri_handler(s_server, &u_add);
     httpd_register_uri_handler(s_server, &u_del);

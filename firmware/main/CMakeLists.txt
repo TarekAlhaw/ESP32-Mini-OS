@@ -1,0 +1,1 @@
+idf_component_register(SRCS "main.c" "../core/os_core.c" "../cli/cli.c" "../communication/wifi_manager.c" "../communication/http_server.c" INCLUDE_DIRS "." "../core" "../cli" "../communication" REQUIRES esp_http_server esp_wifi nvs_flash json esp_timer driver)
