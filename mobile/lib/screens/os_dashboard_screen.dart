@@ -26,12 +26,16 @@ class OsDashboardScreen extends StatefulWidget {
 
 class _OsDashboardScreenState extends State<OsDashboardScreen>
     with SingleTickerProviderStateMixin {
+  static const Duration _pollInterval = Duration(seconds: 10);
+
   int _currentTab = 0;
+  int _sessionId = 0;
   List<OsTaskInfo> _tasks = [];
   OsSystemInfo? _systemInfo;
   bool _isLoading = true;
   bool _isConnected = true;
   String? _errorBanner;
+  DateTime? _lastDisconnectAlertAt;
   Timer? _pollTimer;
   late final AnimationController _appIntroController;
 
@@ -42,9 +46,16 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
       vsync: this,
       duration: const Duration(milliseconds: 500),
     )..forward();
-    _fetchData(initial: true);
-    _pollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (mounted) _fetchData(silent: true);
+    _startPollingForCurrentSession();
+    _fetchData(initial: true, expectedSession: _sessionId);
+  }
+
+  void _startPollingForCurrentSession() {
+    _pollTimer?.cancel();
+    final activeSession = _sessionId;
+    _pollTimer = Timer.periodic(_pollInterval, (_) {
+      if (!mounted || activeSession != _sessionId) return;
+      _fetchData(silent: true, expectedSession: activeSession);
     });
   }
 
@@ -54,12 +65,17 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
     if (oldWidget.apiService != widget.apiService ||
         oldWidget.baseUrl != widget.baseUrl ||
         oldWidget.useMockByDefault != widget.useMockByDefault) {
+      _sessionId++;
+      _lastDisconnectAlertAt = null;
       setState(() {
         _errorBanner = null;
         _tasks = [];
         _systemInfo = null;
+        _isConnected = true;
+        _isLoading = true;
       });
-      _fetchData(initial: true);
+      _startPollingForCurrentSession();
+      _fetchData(initial: true, expectedSession: _sessionId);
     }
   }
 
@@ -70,8 +86,22 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
     super.dispose();
   }
 
-  Future<void> _fetchData({bool initial = false, bool silent = false}) async {
-    if (initial) {
+  String _formatConnectionError(Object error) {
+    if (error is TimeoutException) {
+      return 'تعذر الوصول إلى ESP32 (${widget.baseUrl}) خلال المهلة المحددة. يُعاد الفحص كل 10 ثوانٍ أو بدّل إلى Mock.';
+    }
+    return 'تعذر الاتصال بـ ESP32 (${widget.baseUrl}): $error';
+  }
+
+  Future<void> _fetchData({
+    bool initial = false,
+    bool silent = false,
+    int? expectedSession,
+  }) async {
+    final sessionAtStart = expectedSession ?? _sessionId;
+    final isMockMode = widget.useMockByDefault;
+
+    if (initial && mounted && sessionAtStart == _sessionId) {
       setState(() => _isLoading = true);
     }
 
@@ -80,7 +110,10 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
         widget.apiService.getTasks(),
         widget.apiService.getSystemInfo(),
       ]);
-      if (!mounted) return;
+      if (!mounted || sessionAtStart != _sessionId) return;
+      if (!isMockMode && widget.useMockByDefault) return;
+
+      _lastDisconnectAlertAt = null;
       setState(() {
         _tasks = results[0] as List<OsTaskInfo>;
         _systemInfo = results[1] as OsSystemInfo;
@@ -89,18 +122,42 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
         _isLoading = false;
       });
     } on OsApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || sessionAtStart != _sessionId) return;
+      if (!isMockMode && widget.useMockByDefault) return;
+
+      final now = DateTime.now();
+      final shouldShowAlert = !silent ||
+          _lastDisconnectAlertAt == null ||
+          now.difference(_lastDisconnectAlertAt!) >= _pollInterval;
+      if (shouldShowAlert) {
+        _lastDisconnectAlertAt = now;
+      }
+
       setState(() {
         _isConnected = false;
-        _errorBanner = '[${e.error}] ${e.message}';
         _isLoading = false;
+        if (shouldShowAlert) {
+          _errorBanner = '[${e.error}] ${e.message}';
+        }
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || sessionAtStart != _sessionId) return;
+      if (!isMockMode && widget.useMockByDefault) return;
+
+      final now = DateTime.now();
+      final shouldShowAlert = !silent ||
+          _lastDisconnectAlertAt == null ||
+          now.difference(_lastDisconnectAlertAt!) >= _pollInterval;
+      if (shouldShowAlert) {
+        _lastDisconnectAlertAt = now;
+      }
+
       setState(() {
         _isConnected = false;
-        _errorBanner = '[CONNECTION_ERROR] $e';
         _isLoading = false;
+        if (shouldShowAlert) {
+          _errorBanner = _formatConnectionError(e);
+        }
       });
     }
   }
@@ -116,7 +173,7 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
       barrierDismissible: true,
       barrierLabel: 'Confirm',
       transitionDuration: const Duration(milliseconds: 240),
-      pageBuilder: (ctx, _, __) {
+      pageBuilder: (ctx, _, _) {
         return Center(
           child: Material(
             color: Colors.transparent,
@@ -184,9 +241,10 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
     Future<void> Function() op, {
     required String doneMsg,
   }) async {
+    final sessionAtStart = _sessionId;
     try {
       await op();
-      if (!mounted) return;
+      if (!mounted || sessionAtStart != _sessionId) return;
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -195,16 +253,16 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
           content: Text(doneMsg),
         ),
       );
-      await _fetchData(silent: true);
+      await _fetchData(silent: true, expectedSession: sessionAtStart);
     } on OsApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || sessionAtStart != _sessionId) return;
       setState(() {
         _errorBanner = '[${e.error}] ${e.message}';
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || sessionAtStart != _sessionId) return;
       setState(() {
-        _errorBanner = '[OPERATION_ERROR] $e';
+        _errorBanner = _formatConnectionError(e);
       });
     }
   }
@@ -438,7 +496,7 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
 
     return RefreshIndicator(
       color: OsPalette.primaryBlue,
-      onRefresh: () => _fetchData(),
+      onRefresh: () => _fetchData(expectedSession: _sessionId),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
@@ -608,7 +666,7 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
 
     return RefreshIndicator(
       color: OsPalette.primaryBlue,
-      onRefresh: () => _fetchData(),
+      onRefresh: () => _fetchData(expectedSession: _sessionId),
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
         itemCount: _tasks.length,
@@ -667,7 +725,7 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
 
     return RefreshIndicator(
       color: OsPalette.primaryBlue,
-      onRefresh: () => _fetchData(),
+      onRefresh: () => _fetchData(expectedSession: _sessionId),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
@@ -771,7 +829,7 @@ class _OsDashboardScreenState extends State<OsDashboardScreen>
             IconButton(
               tooltip: 'Refresh',
               icon: const Icon(Icons.refresh_rounded, color: OsPalette.darkBlue),
-              onPressed: () => _fetchData(),
+              onPressed: () => _fetchData(expectedSession: _sessionId),
             ),
           ],
         ),
