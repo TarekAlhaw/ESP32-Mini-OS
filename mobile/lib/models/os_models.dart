@@ -7,7 +7,7 @@ enum OsTaskState {
   unknown;
 
   static OsTaskState fromApiString(String? value) {
-    switch (value?.toUpperCase()) {
+    switch (value?.trim().toUpperCase()) {
       case 'RUNNING':
       case 'OS_TASK_RUNNING':
         return OsTaskState.running;
@@ -31,6 +31,13 @@ enum OsTaskState {
   String get apiValue => name.toUpperCase();
 }
 
+int _parseInt(dynamic value, {int fallback = 0}) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim()) ?? fallback;
+  return fallback;
+}
+
 class OsTaskInfo {
   final int id;
   final String name;
@@ -45,11 +52,12 @@ class OsTaskInfo {
   });
 
   factory OsTaskInfo.fromJson(Map<String, dynamic> json) {
+    final rawState = json['state'] ?? json['task_state'];
     return OsTaskInfo(
-      id: (json['id'] as num).toInt(),
-      name: json['name'] as String? ?? '',
-      priority: (json['priority'] as num).toInt(),
-      state: OsTaskState.fromApiString(json['state'] as String?),
+      id: _parseInt(json['id'] ?? json['task_id']),
+      name: (json['name'] ?? json['task_name'])?.toString() ?? '',
+      priority: _parseInt(json['priority'] ?? json['prio']),
+      state: OsTaskState.fromApiString(rawState?.toString()),
     );
   }
 
@@ -91,8 +99,8 @@ class OsCreateTaskResponse {
   factory OsCreateTaskResponse.fromJson(Map<String, dynamic> json) {
     return OsCreateTaskResponse(
       ok: json['ok'] as bool? ?? true,
-      id: (json['id'] as num).toInt(),
-      message: json['message'] as String? ?? 'Task created',
+      id: _parseInt(json['id'] ?? json['task_id']),
+      message: (json['message'] ?? json['msg'])?.toString() ?? 'Task created',
     );
   }
 
@@ -123,10 +131,10 @@ class OsSystemInfo {
   factory OsSystemInfo.fromJson(Map<String, dynamic> json) {
     return OsSystemInfo(
       ok: json['ok'] as bool? ?? true,
-      uptimeSeconds: (json['uptime_seconds'] as num).toInt(),
-      freeHeapBytes: (json['free_heap_bytes'] as num).toInt(),
-      minimumFreeHeapBytes: (json['minimum_free_heap_bytes'] as num).toInt(),
-      taskCount: (json['task_count'] as num).toInt(),
+      uptimeSeconds: _parseInt(json['uptime_seconds'] ?? json['uptime']),
+      freeHeapBytes: _parseInt(json['free_heap_bytes'] ?? json['free_heap']),
+      minimumFreeHeapBytes: _parseInt(json['minimum_free_heap_bytes'] ?? json['min_free_heap']),
+      taskCount: _parseInt(json['task_count'] ?? json['tasks_count']),
     );
   }
 
@@ -160,8 +168,9 @@ class OsApiException implements Exception {
   }) {
     return OsApiException(
       ok: json['ok'] as bool? ?? false,
-      error: json['error'] as String? ?? 'INTERNAL_ERROR',
-      message: json['message'] as String? ?? 'Unexpected error occurred',
+      error: (json['error'] ?? json['code'])?.toString() ?? 'INTERNAL_ERROR',
+      message: (json['message'] ?? json['msg'] ?? json['detail'])?.toString() ??
+          'Unexpected error occurred',
       statusCode: statusCode,
     );
   }

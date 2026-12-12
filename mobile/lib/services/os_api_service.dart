@@ -157,46 +157,98 @@ class MockOsApiService implements OsApiService {
   }
 }
 
-/// خدمة الربط الفعلي مع ESP32 عبر HTTP Wi-Fi (جاهزة للتفعيل بضغطة زر لاحقاً)
+/// خدمة الربط الفعلي مع ESP32 عبر HTTP Wi-Fi (مصدر الحقيقة الوحيد عند تعطيل Mock)
 class HttpOsApiService implements OsApiService {
   final String baseUrl;
   final http.Client _client;
+  final Duration timeout;
 
   HttpOsApiService({
     required this.baseUrl,
     http.Client? client,
+    this.timeout = const Duration(seconds: 6),
   }) : _client = client ?? http.Client();
 
   Uri _uri(String path) {
     final cleanBase = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
-    return Uri.parse('$cleanBase$path');
+    final cleanPath = path.startsWith('/') ? path : '/$path';
+    return Uri.parse('$cleanBase$cleanPath');
   }
 
   Map<String, String> get _headers => const {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
+        'Cache-Control': 'no-cache',
       };
 
   dynamic _decodeResponse(http.Response response) {
-    Map<String, dynamic> body = {};
-    if (response.body.isNotEmpty) {
-      body = jsonDecode(response.body) as Map<String, dynamic>;
-    }
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      if (body['ok'] == false) {
-        throw OsApiException.fromJson(body, statusCode: response.statusCode);
+    dynamic decoded;
+    if (response.body.trim().isNotEmpty) {
+      try {
+        decoded = jsonDecode(response.body);
+      } catch (_) {
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          throw OsApiException(
+            error: 'INVALID_JSON',
+            message: 'Invalid JSON response from ESP32: ${response.body}',
+            statusCode: response.statusCode,
+          );
+        }
+        throw OsApiException(
+          error: 'HTTP_${response.statusCode}',
+          message: response.body.trim(),
+          statusCode: response.statusCode,
+        );
       }
-      return body;
     }
-    throw OsApiException.fromJson(body, statusCode: response.statusCode);
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (decoded is Map<String, dynamic> && decoded['ok'] == false) {
+        throw OsApiException.fromJson(decoded, statusCode: response.statusCode);
+      }
+      return decoded ?? <String, dynamic>{};
+    }
+
+    if (decoded is Map<String, dynamic>) {
+      throw OsApiException.fromJson(decoded, statusCode: response.statusCode);
+    }
+
+    throw OsApiException(
+      error: 'HTTP_${response.statusCode}',
+      message: 'Request failed with status ${response.statusCode}',
+      statusCode: response.statusCode,
+    );
   }
 
   @override
   Future<List<OsTaskInfo>> getTasks() async {
-    final res = await _client.get(_uri('/api/tasks'), headers: _headers);
-    final data = _decodeResponse(res) as Map<String, dynamic>;
-    final list = data['tasks'] as List<dynamic>? ?? [];
-    return list.map((e) => OsTaskInfo.fromJson(e as Map<String, dynamic>)).toList();
+    final res = await _client.get(_uri('/api/tasks'), headers: _headers).timeout(timeout);
+    final data = _decodeResponse(res);
+
+    List<dynamic> rawList;
+    if (data is List<dynamic>) {
+      rawList = data;
+    } else if (data is Map<String, dynamic>) {
+      final candidate = data['tasks'] ?? data['data'];
+      if (candidate is! List<dynamic>) {
+        throw OsApiException(
+          error: 'INVALID_TASKS_PAYLOAD',
+          message: 'Expected a task list in /api/tasks response',
+          statusCode: res.statusCode,
+        );
+      }
+      rawList = candidate;
+    } else {
+      throw OsApiException(
+        error: 'INVALID_TASKS_PAYLOAD',
+        message: 'Unexpected response format from /api/tasks',
+        statusCode: res.statusCode,
+      );
+    }
+
+    return rawList
+        .map((e) => OsTaskInfo.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
   }
 
   @override
@@ -204,47 +256,61 @@ class HttpOsApiService implements OsApiService {
     required String name,
     required int priority,
   }) async {
-    final res = await _client.post(
-      _uri('/api/tasks'),
-      headers: _headers,
-      body: jsonEncode({'name': name, 'priority': priority}),
-    );
-    final data = _decodeResponse(res) as Map<String, dynamic>;
-    return OsCreateTaskResponse.fromJson(data);
+    final res = await _client
+        .post(
+          _uri('/api/tasks'),
+          headers: _headers,
+          body: jsonEncode({'name': name, 'priority': priority}),
+        )
+        .timeout(timeout);
+    final data = _decodeResponse(res);
+    if (data is Map<String, dynamic>) {
+      return OsCreateTaskResponse.fromJson(data);
+    }
+    return const OsCreateTaskResponse(ok: true, id: 0, message: 'Task created');
   }
 
   @override
   Future<void> deleteTask(int id) async {
-    final res = await _client.delete(_uri('/api/tasks/$id'), headers: _headers);
+    final res = await _client.delete(_uri('/api/tasks/$id'), headers: _headers).timeout(timeout);
     _decodeResponse(res);
   }
 
   @override
   Future<void> suspendTask(int id) async {
-    final res = await _client.post(_uri('/api/tasks/$id/suspend'), headers: _headers);
+    final res = await _client.post(_uri('/api/tasks/$id/suspend'), headers: _headers).timeout(timeout);
     _decodeResponse(res);
   }
 
   @override
   Future<void> resumeTask(int id) async {
-    final res = await _client.post(_uri('/api/tasks/$id/resume'), headers: _headers);
+    final res = await _client.post(_uri('/api/tasks/$id/resume'), headers: _headers).timeout(timeout);
     _decodeResponse(res);
   }
 
   @override
   Future<void> updateTaskPriority(int id, int priority) async {
-    final res = await _client.put(
-      _uri('/api/tasks/$id/priority'),
-      headers: _headers,
-      body: jsonEncode({'priority': priority}),
-    );
+    final res = await _client
+        .put(
+          _uri('/api/tasks/$id/priority'),
+          headers: _headers,
+          body: jsonEncode({'priority': priority}),
+        )
+        .timeout(timeout);
     _decodeResponse(res);
   }
 
   @override
   Future<OsSystemInfo> getSystemInfo() async {
-    final res = await _client.get(_uri('/api/system'), headers: _headers);
-    final data = _decodeResponse(res) as Map<String, dynamic>;
+    final res = await _client.get(_uri('/api/system'), headers: _headers).timeout(timeout);
+    final data = _decodeResponse(res);
+    if (data is! Map<String, dynamic>) {
+      throw OsApiException(
+        error: 'INVALID_SYSTEM_PAYLOAD',
+        message: 'Unexpected response format from /api/system',
+        statusCode: res.statusCode,
+      );
+    }
     return OsSystemInfo.fromJson(data);
   }
 }
