@@ -1,0 +1,23 @@
+Command: ninja all
+[1/14] Building C object esp-idf/main/CMakeFiles/__idf_main.dir/__/cli/cli.c.obj
+[2/14] Building C object esp-idf/main/CMakeFiles/__idf_main.dir/main.c.obj
+[3/14] Performing build step for 'bootloader'
+[1/1] C:\WINDOWS\system32\cmd.exe /C "cd /D "C:\Users\ACAD CENTER\Desktop\ESP32-Mini-OS\firmware\build\bootloader\esp-idf\esptool_py" && C:\Espressif\python_env\idf5.5_py3.11_env\Scripts\python.exe C:/Espressif/frameworks/esp-idf-v5.5.6/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x1000 "C:/Users/ACAD CENTER/Desktop/ESP32-Mini-OS/firmware/build/bootloader/bootloader.bin""
+Bootloader binary size 0x6590 bytes. 0xa70 bytes (9%) free.
+[4/14] No install step for 'bootloader'
+[5/14] Building C object esp-idf/main/CMakeFiles/__idf_main.dir/__/communication/http_server.c.obj
+[6/14] Building C object esp-idf/main/CMakeFiles/__idf_main.dir/__/communication/wifi_manager.c.obj
+[7/14] Completed 'bootloader'
+[8/14] Building C object esp-idf/main/CMakeFiles/__idf_main.dir/__/core/os_core.c.obj
+[9/14] Linking C static library esp-idf\main\libmain.a
+[10/14] Generating esp-idf/esp_system/ld/sections.ld
+[11/14] Building C object CMakeFiles/esp32_mini_os.elf.dir/project_elf_src_esp32.c.obj
+[12/14] Linking CXX executable esp32_mini_os.elf
+[13/14] Generating binary image from built executable
+esptool.py v4.12.0
+Creating esp32 image...
+Merged 2 ELF sections
+Successfully created esp32 image.
+Generated C:/Users/ACAD CENTER/Desktop/ESP32-Mini-OS/firmware/build/esp32_mini_os.bin
+[14/14] C:\WINDOWS\system32\cmd.exe /C "cd /D "C:\Users\ACAD CENTER\Desktop\ESP32-Mini-OS\firmware\build\esp-idf\esptool_py" && C:\Espressif\python_env\idf5.5_py3.11_env\Scripts\python.exe C:/Espressif/frameworks/esp-idf-v5.5.6/components/partition_table/check_sizes.py --offset 0x8000 partition --type app "C:/Users/ACAD CENTER/Desktop/ESP32-Mini-OS/firmware/build/partition_table/partition-table.bin" "C:/Users/ACAD CENTER/Desktop/ESP32-Mini-OS/firmware/build/esp32_mini_os.bin""
+esp32_mini_os.bin binary size 0xcac90 bytes. Smallest app partition is 0x100000 bytes. 0x35370 bytes (21%) free.
